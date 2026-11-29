@@ -37,8 +37,7 @@ def format_help(config: AppConfig, has_products: bool, is_admin: bool = False) -
     if is_admin:
         commands.append(
             (
-                f"{wake} add <大分类> <小分类> <商品名称> <价格> "
-                "[重量kg] [代购费元/件]",
+                "/山姆 add <大分类> <小分类> <商品名称> <价格> [重量kg] [代购费元/件]",
                 "管理员添加商品",
             )
         )

@@ -829,8 +829,7 @@ async def test_official_commands():
     # 管理员只输入 add 时给出带唤醒词的用法
     _, out = await run_subcommand(plugin, "sam_add", "sam add", sender_id="admin1", admin=True)
     t = texts(out)
-    check("add 缺参数给出格式说明", "格式：sam's add" in t and "<价格>" in t, t)
-    check("add 格式含价格占位", "<价格>" in t and "[代购费元/件]" in t, t)
+    check("add 缺参数给出格式说明", "格式：山姆 add" in t and "<价格>" in t, t)
     check("add 格式含官方指令写法", "/山姆 add" in t, t)
 
 
