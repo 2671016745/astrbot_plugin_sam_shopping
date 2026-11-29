@@ -530,11 +530,13 @@ class SamShoppingPlugin(Star):
             yield event.plain_result("该指令仅管理员可用。")
             return
         if len(args) < 4:
+            wake = self.config.wake_word or "sam's"
             yield event.plain_result(
-                "格式：add <大分类> <小分类> <商品名称> <价格> [重量kg] [代购费元/件]\n"
-                "例如：add 水果 车厘子 智利车厘子 89.9 1.5\n"
-                "      add 水果 车厘子 智利车厘子 89.9 1.5 5\n"
-                "      add 水果 车厘子 智利车厘子 89.9 - 5（重量用默认值）"
+                f"格式：{wake} add <大分类> <小分类> <商品名称> <价格> [重量kg] [代购费元/件]\n"
+                f"例如：{wake} add 水果 车厘子 智利车厘子 89.9 1.5\n"
+                f"      {wake} add 水果 车厘子 智利车厘子 89.9 1.5 5\n"
+                f"      {wake} add 水果 车厘子 智利车厘子 89.9 - 5（重量用默认值）\n"
+                "用官方指令时写 /山姆 add 参数 即可，效果相同。"
             )
             return
         category, subcategory = args[0], args[1]
