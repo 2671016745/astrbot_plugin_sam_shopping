@@ -165,6 +165,8 @@ class Order:
     consecutive_failures: int = 0
     umo: str = ""
     remark: str = ""
+    progress: list[str] = field(default_factory=list)
+    """管理员录入的处理进度（按时间先后追加，最新在最后）。"""
 
     def __post_init__(self) -> None:
         self.goods_amount = _dec(self.goods_amount)
@@ -202,6 +204,7 @@ class Order:
             "consecutive_failures": self.consecutive_failures,
             "umo": self.umo,
             "remark": self.remark,
+            "progress": list(self.progress),
         }
 
     @classmethod
@@ -229,4 +232,5 @@ class Order:
             consecutive_failures=int(data.get("consecutive_failures") or 0),
             umo=str(data.get("umo") or ""),
             remark=str(data.get("remark") or ""),
+            progress=[str(x) for x in (data.get("progress") or [])],
         )

@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from .config import CHANNEL_LABELS, AppConfig
 from .constants import PAY_TYPE_AUTO, PAY_TYPE_LABELS
-from .models import ORDER_PENDING, CartItem, Order, OrderItem, Product
+from .models import ORDER_PENDING, ORDER_STATUS_LABELS, CartItem, Order, OrderItem, Product
 
 
 def _money(value) -> str:
@@ -21,6 +21,63 @@ def format_pay_method_tip(pay_type: str) -> str:
     if pay_type == PAY_TYPE_AUTO:
         return "\n\n支付方式：不限 —— 进入网关收银台后可自选支付宝 / 微信 / QQ钱包。"
     return f"\n\n支付方式：{label}。"
+
+
+def format_order_list(orders: list[Order]) -> str:
+    """订单列表（管理员）。"""
+    if not orders:
+        return "当前没有订单。"
+    lines = ["近期订单（最新在前）："]
+    for order in orders:
+        status = ORDER_STATUS_LABELS.get(order.status, order.status)
+        lines.append(
+            f"· {order.order_id}｜{status}｜{_money(order.total)} 元｜"
+            f"{order.user_name or order.user_id}｜{order.created_at or '时间未知'}"
+        )
+    lines.append("")
+    lines.append("用「order <订单号>」查看明细，用「progress <订单号> <说明>」同步进度。")
+    return "\n".join(lines)
+
+
+def format_order_detail(order: Order) -> str:
+    """订单详情（管理员）。"""
+    status = ORDER_STATUS_LABELS.get(order.status, order.status)
+    lines = [
+        f"订单 {order.order_id}",
+        f"状态：{status}",
+        f"下单人：{order.user_name or '-'}（{order.user_id or '-'}）",
+        f"配送方式：{CHANNEL_LABELS.get(order.channel, order.channel or '-')}",
+        f"商品：",
+    ]
+    for item in order.items:
+        lines.append(f"  - {item.name} × {item.qty}（{_money(item.price)} 元/件）")
+    lines.extend(
+        [
+            f"商品金额：{_money(order.goods_amount)} 元",
+            f"重量：{_money(order.weight)} kg",
+            f"运费：{_money(order.freight)} 元",
+            f"应付总额：{_money(order.total)} 元",
+            f"下单时间：{order.created_at or '-'}",
+        ]
+    )
+    if order.paid_at:
+        lines.append(f"支付时间：{order.paid_at}")
+    if order.trade_no:
+        lines.append(f"交易号：{order.trade_no}")
+    if order.progress:
+        lines.append("处理进度：")
+        lines.extend(f"  - {text}" for text in order.progress)
+    else:
+        lines.append("处理进度：暂无")
+    return "\n".join(lines)
+
+
+def format_progress_update(order: Order, text: str) -> str:
+    """发给买家的进度更新。"""
+    return (
+        f"【{order.order_id}】进度更新：{text}\n"
+        "下单成功，等待处理。有新进展会再通知你。"
+    )
 
 
 def format_help(config: AppConfig, has_products: bool, is_admin: bool = False) -> str:
@@ -40,6 +97,10 @@ def format_help(config: AppConfig, has_products: bool, is_admin: bool = False) -
                 "/山姆 add <大分类> <小分类> <商品名称> <价格> [重量kg] [代购费元/件]",
                 "管理员添加商品",
             )
+        )
+        commands.append(("/山姆 order [订单号]", "管理员查看订单列表 / 明细"))
+        commands.append(
+            ("/山姆 progress <订单号> <进度说明>", "管理员登记进度并通知买家")
         )
 
     lines = [f"【{config.shop_name}】指令帮助", ""]

@@ -11,7 +11,7 @@ COMMAND_GROUP_ALIASES = ("sam's", "sam")
 COMMAND_GROUP_NAMES = (COMMAND_GROUP_NAME,) + COMMAND_GROUP_ALIASES
 
 # 子指令名（不含唤醒词/指令组前缀）
-COMMAND_SUB_NAMES = ("help", "menu", "buy", "basket", "pay", "add")
+COMMAND_SUB_NAMES = ("help", "menu", "buy", "basket", "pay", "add", "order", "progress")
 
 # add 指令里用来占位「重量」的写法（表示使用默认重量）
 WEIGHT_PLACEHOLDERS = {"-", "—", "–", "/", "\\", "无", "none", "null", "skip", "默认"}

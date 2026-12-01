@@ -6,6 +6,7 @@ HTTP 通过可注入的 ``http_get`` 进行，便于测试；默认使用 aiohtt
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import urllib.parse
 from dataclasses import dataclass, field
@@ -63,6 +64,13 @@ class YiPayClient:
             query = "&".join(f"{k}={v}" for k, v in items)
         return _md5(query + self.cfg.key)
 
+    def verify_sign(self, params: Mapping[str, Any]) -> bool:
+        """校验网关回调（异步通知）的 MD5 签名。"""
+        sign = str(params.get("sign") or "").strip().lower()
+        if not sign or not self.cfg.key:
+            return False
+        return hmac.compare_digest(self._sign(params), sign)
+
     # ------------------------------------------------------------------
     # HTTP
     # ------------------------------------------------------------------
@@ -103,7 +111,12 @@ class YiPayClient:
     # 创建收款
     # ------------------------------------------------------------------
     def _create_params(
-        self, order: Order, shop_name: str, pay_type: str | None = None
+        self,
+        order: Order,
+        shop_name: str,
+        pay_type: str | None = None,
+        notify_url: str | None = None,
+        return_url: str | None = None,
     ) -> dict:
         name = f"{shop_name}-{order.order_id}"[:64]
         method = str(pay_type or self.cfg.pay_type or PAY_TYPE_AUTO).strip()
@@ -115,8 +128,8 @@ class YiPayClient:
             "out_trade_no": order.order_id,
             "money": f"{order.total:.2f}",
             "name": name,
-            "notify_url": self.cfg.notify_url,
-            "return_url": self.cfg.return_url,
+            "notify_url": self.cfg.notify_url if notify_url is None else notify_url,
+            "return_url": self.cfg.return_url if return_url is None else return_url,
             "param": f"sam|{order.order_id}",
         }
         # auto（不限）时不传 type：网关会跳转收银台，让买家自选支付方式。
@@ -129,10 +142,12 @@ class YiPayClient:
         order: Order,
         shop_name: str = "山姆代购",
         pay_type: str | None = None,
+        notify_url: str | None = None,
+        return_url: str | None = None,
     ) -> CreatePaymentResult:
         if not self.cfg.configured:
             return CreatePaymentResult(ok=False, message="未配置易支付网关（gateway/pid/key）")
-        params = self._create_params(order, shop_name, pay_type)
+        params = self._create_params(order, shop_name, pay_type, notify_url, return_url)
         params["sign"] = self._sign(params)
         params["sign_type"] = self.cfg.sign_type
         url = self._build_url(self.cfg.create_url(), params)

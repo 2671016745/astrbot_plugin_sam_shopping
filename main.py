@@ -37,6 +37,7 @@ from .core.mailer import Mailer
 from .core.models import ORDER_PAID, ORDER_PENDING
 from .core.payment import YiPayClient
 from .core.qrcode_util import render_qr
+from .core.relay import PayRelayServer
 from .core.service import SamService, ServiceError
 from .core.store import Repository
 
@@ -63,6 +64,10 @@ SUB_COMMAND_ALIASES = {
     "add": "add",
     "添加": "add",
     "上架": "add",
+    "order": "order",
+    "订单": "order",
+    "进度": "progress",
+    "progress": "progress",
     "confirm": "confirm",
     "确认": "confirm",
     "cancel": "cancel",
@@ -110,7 +115,17 @@ class SamShoppingPlugin(Star):
 
         self._pending: dict[str, dict] = {}
         self._poll_task: asyncio.Task | None = None
+        self._relay_task: asyncio.Task | None = None
         self._paid_lock: asyncio.Lock | None = None
+
+        self.relay = PayRelayServer(
+            self.config.relay,
+            shop_name=self.config.shop_name,
+            verify_sign=self.payment.verify_sign,
+            get_order=self.service.get_order,
+            handle_paid=self._handle_paid,
+            log=lambda msg: logger.info("山姆代购中转：%s", msg),
+        )
 
     # ------------------------------------------------------------------
     # 生命周期
@@ -119,11 +134,27 @@ class SamShoppingPlugin(Star):
     async def on_astrbot_loaded(self) -> None:
         self._paid_lock = asyncio.Lock()
         self._start_polling()
+        if self.config.relay.enabled:
+            self._relay_task = asyncio.create_task(self._start_relay())
+
+    async def _start_relay(self) -> None:
+        try:
+            await self.relay.start()
+        except Exception as exc:  # noqa: BLE001
+            logger.error("山姆代购：支付回调中转启动失败：%s", exc)
 
     def terminate(self) -> None:
         if self._poll_task is not None:
             self._poll_task.cancel()
             self._poll_task = None
+        if self._relay_task is not None:
+            self._relay_task.cancel()
+            self._relay_task = None
+        else:
+            try:
+                asyncio.get_running_loop().create_task(self.relay.stop())
+            except RuntimeError:
+                pass
 
     def _start_polling(self) -> None:
         if self._poll_task is not None and not self._poll_task.done():
@@ -265,6 +296,72 @@ class SamShoppingPlugin(Star):
         """管理员添加商品"""
         async for item in self._cmd_add(self._command_args(event), event):
             yield item
+
+    @sam.command("order")
+    async def sam_order(self, event: AstrMessageEvent):
+        """管理员查看订单列表 / 订单详情"""
+        async for item in self._cmd_order(self._command_args(event), event):
+            yield item
+
+    @sam.command("progress")
+    async def sam_progress(self, event: AstrMessageEvent):
+        """管理员给订单登记处理进度并通知买家"""
+        async for item in self._cmd_progress(self._command_args(event), event):
+            yield item
+
+    def _effective_notify_url(self) -> str:
+        """回调地址：启用中转且拿到公网地址时优先生效，否则用配置值。"""
+        if self.config.relay.enabled and self.config.relay.auto_notify_url:
+            url = self.relay.notify_url
+            if url:
+                return url
+        return self.config.payment.notify_url
+
+    def _effective_return_url(self) -> str:
+        if self.config.relay.enabled and self.config.relay.auto_notify_url:
+            url = self.relay.return_url
+            if url:
+                return url
+        return self.config.payment.return_url
+
+    async def _cmd_order(self, args, event: AstrMessageEvent):
+        if not self._is_admin(event):
+            yield event.plain_result("该指令仅管理员可用。")
+            return
+        if not args:
+            orders = self.service.recent_orders(limit=10)
+            yield event.plain_result(messages.format_order_list(orders))
+            return
+        order_id = args[0]
+        order = self.service.get_order(order_id)
+        if order is None:
+            yield event.plain_result(f"未找到订单：{order_id}")
+            return
+        yield event.plain_result(messages.format_order_detail(order))
+
+    async def _cmd_progress(self, args, event: AstrMessageEvent):
+        if not self._is_admin(event):
+            yield event.plain_result("该指令仅管理员可用。")
+            return
+        if len(args) < 2:
+            wake = self.config.wake_word or "sam's"
+            yield event.plain_result(
+                f"格式：{wake} progress <订单号> <进度说明>\n"
+                f"例如：{wake} progress SAM20260101001 已下单，正在采购"
+            )
+            return
+        order_id, text = args[0], " ".join(args[1:])
+        if len(text) > 500:
+            yield event.plain_result("进度说明太长，请控制在 500 字以内。")
+            return
+        order = self.service.add_progress(order_id, text)
+        if order is None:
+            yield event.plain_result(f"未找到订单：{order_id}")
+            return
+        await self._notify_user(order, messages.format_progress_update(order, text))
+        yield event.plain_result(
+            f"已登记进度并通知买家。\n\n{messages.format_order_detail(order)}"
+        )
 
     async def _dispatch(self, parsed, event: AstrMessageEvent):
         sub, args, _raw = parsed
@@ -455,7 +552,11 @@ class SamShoppingPlugin(Star):
             return
 
         result = await self.payment.create_payment(
-            order, self.config.shop_name, pay_type=pay_type
+            order,
+            self.config.shop_name,
+            pay_type=pay_type,
+            notify_url=self._effective_notify_url(),
+            return_url=self._effective_return_url(),
         )
         if not result.ok:
             self.service.cancel_order(order.order_id, "生成收款码失败")

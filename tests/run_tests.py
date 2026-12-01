@@ -36,6 +36,7 @@ models_mod = _core("models")
 payment_mod = _core("payment")
 service_mod = _core("service")
 store_mod = _core("store")
+relay_mod = _core("relay")
 
 AppConfig = config_mod.AppConfig
 build_rule = freight_mod.build_rule
@@ -131,7 +132,8 @@ class FakePayment:
         self.trade_no = "TRADE123"
         self.pay_types = []
 
-    async def create_payment(self, order, shop_name="山姆代购", pay_type=None):
+    async def create_payment(self, order, shop_name="山姆代购", pay_type=None,
+                             notify_url=None, return_url=None):
         self.created.append(order)
         self.pay_types.append(pay_type)
         if self.ok:
@@ -577,6 +579,96 @@ async def test_pay_type_commands():
 
 
 # ----------------------------------------------------------------------
+# 4.9 回调中转与订单进度
+# ----------------------------------------------------------------------
+async def test_relay_and_progress():
+    relay = relay_mod
+
+    eq("通知解析 out_trade_no", relay.parse_notify({"out_trade_no": "SAM1"}).order_id, "SAM1")
+    eq("通知解析兼容 param", relay.parse_notify({"param": "sam|SAM2"}).order_id, "SAM2")
+    check("金额一致", relay.money_matches("10.00", Decimal("10")))
+    check("金额容差 1 分", relay.money_matches("10.005", Decimal("10")))
+    check("金额不符", not relay.money_matches("9.00", Decimal("10")))
+    check("金额缺失视为不符", not relay.money_matches("", Decimal("10")))
+
+    page = relay.build_return_page(None, "山姆代购")
+    check("回跳页面含未找到订单", "未找到订单" in page)
+    check("回跳页面是 HTML", "<!DOCTYPE html>" in page)
+
+    plugin = make_plugin(
+        {
+            "general": {"admins": ["admin1"]},
+            "relay": {"enabled": True, "public_base_url": "https://pub.example.com"},
+        },
+        "relay",
+    )
+    plugin.payment = FakePayment()
+    plugin.mailer = FakeMailer()
+
+    await run_cmd(plugin, "sam's add 水果 车厘子 车厘子 89.9 1.5", sender_id="admin1")
+    await run_cmd(plugin, "sam's buy 车厘子 1")
+    await run_cmd(plugin, "sam's pay")
+    await run_cmd(plugin, "确认")
+    order = plugin.service.pending_orders()[0]
+    eq("中转 notify 地址", plugin._effective_notify_url(), "https://pub.example.com/pay/notify")
+    eq("中转 return 地址", plugin._effective_return_url(), "https://pub.example.com/pay/return")
+
+    params = {
+        "pid": "1",
+        "out_trade_no": order.order_id,
+        "money": f"{order.total:.2f}",
+        "trade_no": "T1",
+        "trade_status": "TRADE_SUCCESS",
+        "sign": "good",
+    }
+    text, status, got, trade_no = relay.evaluate_notify(
+        params, verify_sign=lambda p: p.get("sign") == "good", get_order=plugin.service.get_order
+    )
+    eq("验签通过返回 success", text, relay.NOTIFY_OK)
+    eq("验签通过状态码", status, 200)
+    eq("返回订单", got.order_id, order.order_id)
+    eq("返回交易号", trade_no, "T1")
+
+    text, status, got, _ = relay.evaluate_notify(
+        {**params, "sign": "bad"},
+        verify_sign=lambda p: p.get("sign") == "good",
+        get_order=plugin.service.get_order,
+    )
+    check("验签失败拒绝", status == 403 and got is None)
+
+    text, status, got, _ = relay.evaluate_notify(
+        {**params, "money": "0.01"},
+        verify_sign=lambda p: True,
+        get_order=plugin.service.get_order,
+    )
+    check("金额不符拒绝", status == 400 and got is None)
+
+    text, status, got, _ = relay.evaluate_notify(
+        params, verify_sign=lambda p: True, get_order=lambda oid: None
+    )
+    check("订单不存在拒绝", status == 404 and got is None)
+
+    # 未启用中转时沿用配置里的回调地址
+    plugin2 = make_plugin({"payment": {"notify_url": "https://cfg.example.com/n"}}, "relayoff")
+    eq("未启用中转用配置地址", plugin2._effective_notify_url(), "https://cfg.example.com/n")
+
+    # 订单与进度指令（管理员）
+    _, out = await run_cmd(plugin, "sam's order", sender_id="admin1")
+    check("order 列出订单", order.order_id in texts(out), texts(out))
+    _, out = await run_cmd(plugin, f"sam's order {order.order_id}", sender_id="admin1")
+    check("order 详情含总额", "应付总额" in texts(out), texts(out))
+    _, out = await run_cmd(plugin, f"sam's progress {order.order_id} 已下单，正在采购",
+                           sender_id="admin1")
+    check("progress 确认", "已登记进度" in texts(out), texts(out))
+    updated = plugin.service.get_order(order.order_id)
+    check("进度已持久化", any("正在采购" in p for p in updated.progress))
+    _, out = await run_cmd(plugin, "sam's order", sender_id="u2")
+    check("非管理员 order 被拒", "仅管理员可用" in texts(out), texts(out))
+    _, out = await run_cmd(plugin, "sam's progress", sender_id="admin1")
+    check("progress 缺参数给格式", "格式：sam's progress" in texts(out), texts(out))
+
+
+# ----------------------------------------------------------------------
 # 4.5 代购费指令流程
 # ----------------------------------------------------------------------
 async def test_proxy_fee_commands():
@@ -865,6 +957,7 @@ async def main():
     await test_payment_failure()
     test_create_params_pay_type()
     await test_pay_type_commands()
+    await test_relay_and_progress()
     await test_proxy_fee_commands()
     await test_official_commands()
     test_config()

@@ -184,6 +184,32 @@
       "max_consecutive_failures": { "description": "连续查询失败达到该次数后记录错误日志（不关闭订单）", "type": "int", "default": 20 }
     }
   },
+  "relay": {
+    "description": "支付回调中转（异步通知 + 买家回跳页面）",
+    "type": "object",
+    "items": {
+      "enabled": { "description": "启用回调中转服务（关闭时只靠轮询）", "type": "bool", "default": false },
+      "port": { "description": "回调服务监听端口（只绑本机地址）", "type": "int", "default": 8080 },
+      "bind": { "description": "监听地址，默认只允许本机访问", "type": "string", "default": "127.0.0.1" },
+      "tunnel": {
+        "description": "公网暴露方式：无=不暴露；cloudflare=cloudflared 快速隧道；custom=手填公网地址",
+        "type": "string",
+        "options": ["无", "cloudflared 快速隧道", "自定义公网地址"],
+        "default": "无"
+      },
+      "public_base_url": {
+        "description": "公网基址（custom 必填，例如 https://xxx.trycloudflare.com）",
+        "type": "string",
+        "default": ""
+      },
+      "cloudflared_path": { "description": "cloudflared 可执行文件路径", "type": "string", "default": "cloudflared" },
+      "auto_notify_url": {
+        "description": "运行期自动把 notify_url/return_url 指向公网地址（不写回配置文件）",
+        "type": "bool",
+        "default": true
+      }
+    }
+  },
   "order": {
     "description": "订单设置",
     "type": "object",

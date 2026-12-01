@@ -541,6 +541,29 @@ class SamService:
     def order_age(self, order: Order) -> float:
         return max(0.0, self._clock() - order.created_ts)
 
+    def recent_orders(self, limit: int = 20) -> list[Order]:
+        """全部订单，按创建时间倒序，最多 ``limit`` 条。"""
+        out = []
+        for data in self.repo.orders.values():
+            if not isinstance(data, dict):
+                continue
+            order = self.get_order(str(data.get("order_id")))
+            if order is not None:
+                out.append(order)
+        out.sort(key=lambda o: o.created_ts, reverse=True)
+        return out[: max(0, int(limit))]
+
+    def add_progress(self, order_id: str, text: str) -> Order | None:
+        """追加一条处理进度并持久化。"""
+        order = self.get_order(order_id)
+        if order is None:
+            return None
+        stamp = _now_str()
+        order.progress.append(f"{stamp} {text}")
+        self.repo.orders[order_id] = order.to_dict()
+        self.repo.save_orders()
+        return order
+
 
 def is_channel_enabled(config: AppConfig, channel: str) -> bool:
     return channel in CHANNELS and channel in config.enabled_channels()

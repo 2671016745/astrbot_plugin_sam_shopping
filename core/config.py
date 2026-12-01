@@ -294,6 +294,71 @@ class PollConfig:
     max_consecutive_failures: int = 20
 
 
+RELAY_TUNNEL_NONE = "none"
+RELAY_TUNNELS = (RELAY_TUNNEL_NONE, "cloudflare", "custom")
+RELAY_TUNNEL_ALIASES = {
+    RELAY_TUNNEL_NONE: RELAY_TUNNEL_NONE,
+    "无": RELAY_TUNNEL_NONE,
+    "关闭": RELAY_TUNNEL_NONE,
+    "cloudflare": "cloudflare",
+    "cloudflared": "cloudflare",
+    "cloudflared 快速隧道": "cloudflare",
+    "快速隧道": "cloudflare",
+    "cloudflare quick tunnel": "cloudflare",
+    "custom": "custom",
+    "自定义公网地址": "custom",
+    "自定义": "custom",
+}
+
+
+@dataclass(frozen=True)
+class RelayConfig:
+    """支付回调中转（接收网关异步通知 + 买家回跳页面）。
+
+    - ``enabled``：是否启动内网回调服务。
+    - ``port``：监听端口，绑在 ``bind``（默认 127.0.0.1，只监听本机）。
+    - ``tunnel``：``none`` 无 / ``cloudflare`` cloudflared 快速隧道 / ``custom`` 手填公网地址。
+    - ``public_base_url``：公网基址，最终回调地址为 ``{base}/pay/notify``、``{base}/pay/return``。
+    - ``cloudflared_path``：cloudflared 可执行文件路径。
+    - ``auto_notify_url``：运行期自动把 notify_url / return_url 指向公网地址（不写回配置文件）。
+    """
+
+    enabled: bool = False
+    port: int = 8080
+    bind: str = "127.0.0.1"
+    tunnel: str = RELAY_TUNNEL_NONE
+    public_base_url: str = ""
+    cloudflared_path: str = "cloudflared"
+    auto_notify_url: bool = True
+
+    @property
+    def notify_path(self) -> str:
+        return "/pay/notify"
+
+    @property
+    def return_path(self) -> str:
+        return "/pay/return"
+
+    @property
+    def pay_path(self) -> str:
+        return "/pay"
+
+    @property
+    def health_path(self) -> str:
+        return "/healthz"
+
+    def base_url(self, fallback: str = "") -> str:
+        return (self.public_base_url or fallback or "").rstrip("/")
+
+    def notify_url(self, fallback: str = "") -> str:
+        base = self.base_url(fallback)
+        return f"{base}{self.notify_path}" if base else ""
+
+    def return_url(self, fallback: str = "") -> str:
+        base = self.base_url(fallback)
+        return f"{base}{self.return_path}" if base else ""
+
+
 @dataclass(frozen=True)
 class StorageConfig:
     products_path: str = ""
@@ -335,6 +400,7 @@ class AppConfig:
     storage: StorageConfig = StorageConfig()
     order: OrderConfig = OrderConfig()
     proxy_fee: ProxyFeeConfig = ProxyFeeConfig()
+    relay: RelayConfig = RelayConfig()
 
     @property
     def fee_label(self) -> str:
@@ -351,6 +417,7 @@ class AppConfig:
         storage = _section(raw, "storage")
         order = _section(raw, "order")
         proxy_fee = _section(raw, "fee")
+        relay = _section(raw, "relay")
 
         wake_word = _str(general.get("wake_word"), "sam's")
         default_channel = _alias(
@@ -434,6 +501,15 @@ class AppConfig:
                 max_email_attempts=_int(order.get("max_email_attempts"), 3),
             ),
             proxy_fee=ProxyFeeConfig.from_dict(proxy_fee),
+            relay=RelayConfig(
+                enabled=_bool(relay.get("enabled"), False),
+                port=_int(relay.get("port"), 8080),
+                bind=_str(relay.get("bind"), "127.0.0.1"),
+                tunnel=_alias(relay.get("tunnel"), RELAY_TUNNEL_ALIASES, RELAY_TUNNEL_NONE),
+                public_base_url=_str(relay.get("public_base_url"), ""),
+                cloudflared_path=_str(relay.get("cloudflared_path"), "cloudflared"),
+                auto_notify_url=_bool(relay.get("auto_notify_url"), True),
+            ),
         )
         cfg.validate()
         return cfg
@@ -466,6 +542,15 @@ class AppConfig:
             raise ConfigError(
                 f"查询鉴权 query_auth 只能是 key 或 sign，当前为 {self.payment.query_auth!r}"
             )
+        if self.relay.tunnel not in RELAY_TUNNELS:
+            raise ConfigError(
+                "中转隧道 tunnel 只能是 none / cloudflare / custom，"
+                f"当前为 {self.relay.tunnel!r}"
+            )
+        if self.relay.port < 1 or self.relay.port > 65535:
+            raise ConfigError(f"中转端口 port 必须在 1-65535 之间，当前为 {self.relay.port!r}")
+        if self.relay.tunnel == "custom" and not self.relay.public_base_url.strip():
+            raise ConfigError("中转隧道为 custom 时必须填写 public_base_url")
         if self.default_weight_kg < 0:
             raise ConfigError("默认重量 default_weight_kg 不能为负数")
         self._validate_proxy_fee()
