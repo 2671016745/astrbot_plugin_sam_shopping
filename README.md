@@ -234,6 +234,32 @@ sam's pay                  # 用配置的默认值
 Cloudflare 账号建 named tunnel，或自建 VPS 走 frp，然后把固定地址填到
 `public_base_url`。
 
+### 外部独立中继（有固定服务器时推荐）
+
+如果有一台**固定公网地址**的服务器（比如 8 核 16G 那台），把中转做成 Docker 容器
+常驻，插件直接指向它，地址永不变：
+
+```bash
+# 服务器上
+cd /www/sam-relay
+RELAY_TOKEN=你的令牌 EPAY_KEY=你的商户密钥 docker compose up -d --build
+```
+
+然后插件配置（`payment` 段）这样填：
+
+| 配置项 | 值 |
+| --- | --- |
+| `gateway` | `http://<服务器IP>:8090` |
+| `create_path` | `/api/pay/create` |
+| `query_path` | `/api/pay/query` |
+| `api_token` | 与容器 `RELAY_TOKEN` 一致 |
+| `notify_url` | `http://<服务器IP>:8090/pay/notify` |
+| `return_url` | `http://<服务器IP>:8090/pay/return` |
+| `pid` / `key` | 真实的商户 ID 与密钥 |
+
+这样**插件所有下单/查单请求都从服务器发出**（满足网关的 API 来源白名单），
+回调也打到服务器上，由它记录并展示回跳页。`relay` 段不用再开。
+
 回调与轮询共用同一套**幂等**的支付成功处理，重复通知不会重复发邮件。
 
 ### 订单与处理进度（管理员）
