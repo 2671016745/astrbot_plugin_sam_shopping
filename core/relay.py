@@ -243,12 +243,16 @@ class PayRelayServer:
         get_order: Callable[[str], Order | None],
         handle_paid: Callable[[Order, str], Awaitable[None]],
         log: Callable[[str], None] | None = None,
+        forward_create: Callable[[Mapping[str, Any]], Awaitable[dict]] | None = None,
+        forward_query: Callable[[Mapping[str, Any]], Awaitable[dict]] | None = None,
     ) -> None:
         self.config = config
         self.shop_name = shop_name
         self._verify_sign = verify_sign
         self._get_order = get_order
         self._handle_paid = handle_paid
+        self._forward_create = forward_create
+        self._forward_query = forward_query
         self._log = log or (lambda _msg: None)
         self._runner: Any = None
         self._tunnel: CloudflaredTunnel | None = None
@@ -275,6 +279,9 @@ class PayRelayServer:
         app.router.add_get(self.config.notify_path, self._on_notify)
         app.router.add_get(self.config.return_path, self._on_return)
         app.router.add_get(f"{self.config.pay_path}/{{order_id}}", self._on_pay_page)
+        if self.config.api_enabled:
+            app.router.add_route("*", f"{self.config.api_create_path}", self._on_api_create)
+            app.router.add_route("*", f"{self.config.api_query_path}", self._on_api_query)
 
         self._runner = web.AppRunner(app, access_log=None)
         await self._runner.setup()
@@ -316,6 +323,61 @@ class PayRelayServer:
         from aiohttp import web
 
         return web.Response(text="ok")
+
+    async def _read_params(self, request: Any) -> dict:
+        """合并 query、表单与 JSON body。"""
+        params: dict[str, Any] = {}
+        for key, value in request.query.items():
+            params[str(key)] = value
+        if request.method in ("POST", "PUT", "PATCH"):
+            try:
+                if request.content_type == "application/json":
+                    body = await request.json()
+                    if isinstance(body, dict):
+                        params.update({str(k): v for k, v in body.items()})
+                else:
+                    form = await request.post()
+                    for key, value in form.items():
+                        params[str(key)] = value
+            except Exception:  # noqa: BLE001
+                pass
+        return params
+
+    def _token_ok(self, request: Any) -> bool:
+        token = (self.config.api_token or "").strip()
+        if not token:
+            return False
+        header = str(request.headers.get("Authorization") or "")
+        if header.lower().startswith("bearer "):
+            if header[7:].strip() == token:
+                return True
+        return request.query.get("token") == token
+
+    async def _on_api_create(self, request: Any):
+        from aiohttp import web
+
+        if self._forward_create is None or not self._token_ok(request):
+            return web.json_response({"code": -1, "msg": "未授权"}, status=403)
+        params = await self._read_params(request)
+        try:
+            data = await self._forward_create(params)
+        except Exception as exc:  # noqa: BLE001
+            self._log(f"正向代理创建收款失败：{exc}")
+            return web.json_response({"code": -1, "msg": str(exc)}, status=502)
+        return web.json_response(data)
+
+    async def _on_api_query(self, request: Any):
+        from aiohttp import web
+
+        if self._forward_query is None or not self._token_ok(request):
+            return web.json_response({"code": -1, "msg": "未授权"}, status=403)
+        params = await self._read_params(request)
+        try:
+            data = await self._forward_query(params)
+        except Exception as exc:  # noqa: BLE001
+            self._log(f"正向代理查询订单失败：{exc}")
+            return web.json_response({"code": -1, "msg": str(exc)}, status=502)
+        return web.json_response(data)
 
     async def _on_notify(self, request: Any):
         from aiohttp import web

@@ -178,6 +178,10 @@ def texts(out):
     return "\n".join(item.get("text", "") for item in out if item.get("type") == "plain")
 
 
+async def _async_noop(*_args, **_kwargs):
+    return None
+
+
 # ----------------------------------------------------------------------
 # 1. 运费规则
 # ----------------------------------------------------------------------
@@ -651,6 +655,68 @@ async def test_relay_and_progress():
     # 未启用中转时沿用配置里的回调地址
     plugin2 = make_plugin({"payment": {"notify_url": "https://cfg.example.com/n"}}, "relayoff")
     eq("未启用中转用配置地址", plugin2._effective_notify_url(), "https://cfg.example.com/n")
+
+    # 正向代理：令牌校验
+    relay_cfg = AppConfig.from_dict(
+        {"relay": {"api_enabled": True, "api_token": "tok"}}
+    ).relay
+    server = relay_mod.PayRelayServer(
+        relay_cfg,
+        shop_name="山姆代购",
+        verify_sign=lambda _p: True,
+        get_order=lambda _i: None,
+        handle_paid=_async_noop,
+    )
+
+    class _Req:
+        def __init__(self, header="", query=None):
+            self.headers = {"Authorization": header}
+            self.query = query or {}
+
+    check("正向代理令牌正确放行", server._token_ok(_Req("Bearer tok")))
+    check("正向代理令牌错误拒绝", not server._token_ok(_Req("Bearer bad")))
+    check("正向代理无令牌拒绝", not server._token_ok(_Req("")))
+    check("正向代理 query 令牌放行", server._token_ok(_Req("", {"token": "tok"})))
+
+    # 正向代理：下单/查单转发到真实网关，密钥不出本机
+    calls = []
+
+    async def _post(url, data, timeout):
+        calls.append(("post", url, dict(data), timeout))
+        return {"code": 1, "qrcode": "weixin://example"}
+
+    async def _get(url, timeout):
+        calls.append(("get", url, timeout))
+        return {"code": 1, "status": 1}
+
+    pay_cfg = AppConfig.from_dict(
+        {
+            "payment": {
+                "gateway": "https://pay.example.com",
+                "pid": "1",
+                "key": "secret",
+                "query_auth": "key",
+            }
+        }
+    ).payment
+    client = payment_mod.YiPayClient(pay_cfg, http_get=_get, http_post=_post)
+    out = await client.forward_create({"out_trade_no": "SAM1", "money": "10.00", "name": "x"})
+    eq("正向代理创建成功", out.get("code"), 1)
+    method, url, data, _timeout = calls[-1]
+    eq("创建走 POST", method, "post")
+    eq("创建打真实网关", url, "https://pay.example.com/mapi.php")
+    eq("转发带 pid", data.get("pid"), "1")
+    check("转发带签名", bool(data.get("sign")))
+    check("转发不带密钥", "key" not in data)
+
+    client.set_url_overrides(create_url="http://127.0.0.1:8080/api/pay/create")
+    eq("create_url 覆盖生效", client.create_url(), "http://127.0.0.1:8080/api/pay/create")
+    await client.forward_create({"out_trade_no": "SAM1", "money": "10.00"})
+    eq("转发仍打真实网关", calls[-1][1], "https://pay.example.com/mapi.php")
+
+    out = await client.forward_query({"out_trade_no": "SAM1"})
+    eq("正向代理查单成功", out.get("code"), 1)
+    check("查单带密钥参数", "key=" in calls[-1][1])
 
     # 订单与进度指令（管理员）
     _, out = await run_cmd(plugin, "sam's order", sender_id="admin1")

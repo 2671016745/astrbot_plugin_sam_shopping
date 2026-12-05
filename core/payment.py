@@ -17,6 +17,7 @@ from .constants import parse_pay_type
 from .models import Order
 
 HttpGetter = Callable[[str, float], Awaitable[Mapping[str, Any]]]
+HttpPoster = Callable[[str, Mapping[str, Any], float], Awaitable[Mapping[str, Any]]]
 
 
 class PaymentError(Exception):
@@ -43,10 +44,46 @@ def _md5(text: str) -> str:
     return hashlib.md5(text.encode("utf-8")).hexdigest()
 
 
+def _parse_json_response(text: str) -> dict:
+    try:
+        data = json.loads(text)
+    except (json.JSONDecodeError, ValueError) as exc:
+        raise PaymentError(f"支付网关返回非 JSON 内容：{text[:120]}") from exc
+    if not isinstance(data, dict):
+        raise PaymentError(f"支付网关返回格式异常：{text[:120]}")
+    return data
+
+
 class YiPayClient:
-    def __init__(self, cfg: PaymentConfig, http_get: HttpGetter | None = None) -> None:
+    def __init__(
+        self,
+        cfg: PaymentConfig,
+        http_get: HttpGetter | None = None,
+        http_post: HttpPoster | None = None,
+    ) -> None:
         self.cfg = cfg
         self._http_get = http_get
+        self._http_post = http_post
+        self._create_url_override: str | None = None
+        self._query_url_override: str | None = None
+
+    # ------------------------------------------------------------------
+    # 地址（可被回调中转的正向代理覆盖）
+    # ------------------------------------------------------------------
+    def set_url_overrides(
+        self, create_url: str | None = None, query_url: str | None = None
+    ) -> None:
+        """把创建/查询接口指向中转服务（本地或公网地址）。"""
+        if create_url:
+            self._create_url_override = create_url
+        if query_url:
+            self._query_url_override = query_url
+
+    def create_url(self) -> str:
+        return self._create_url_override or self.cfg.create_url()
+
+    def query_url(self) -> str:
+        return self._query_url_override or self.cfg.query_url()
 
     # ------------------------------------------------------------------
     # 签名
@@ -93,13 +130,27 @@ class YiPayClient:
                     text = await resp.text()
         except Exception as exc:  # noqa: BLE001
             raise PaymentError(f"请求支付网关失败：{exc}") from exc
+        return _parse_json_response(text)
+
+    async def _post_json(self, url: str, data: Mapping[str, Any], timeout: float) -> dict:
+        if self._http_post is not None:
+            result = await self._http_post(url, data, timeout)
+            return result if isinstance(result, dict) else {"_raw": result}
         try:
-            data = json.loads(text)
-        except (json.JSONDecodeError, ValueError) as exc:
-            raise PaymentError(f"支付网关返回非 JSON 内容：{text[:120]}") from exc
-        if not isinstance(data, dict):
-            raise PaymentError(f"支付网关返回格式异常：{text[:120]}")
-        return data
+            import aiohttp
+        except ImportError as exc:  # pragma: no cover - 依赖缺失
+            raise PaymentError("未安装 aiohttp，无法调用支付网关") from exc
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.post(
+                    url,
+                    data=dict(data),
+                    timeout=aiohttp.ClientTimeout(total=timeout),
+                ) as resp:
+                    text = await resp.text()
+        except Exception as exc:  # noqa: BLE001
+            raise PaymentError(f"请求支付网关失败：{exc}") from exc
+        return _parse_json_response(text)
 
     @staticmethod
     def _build_url(base: str, params: Mapping[str, Any]) -> str:
@@ -150,6 +201,9 @@ class YiPayClient:
         params = self._create_params(order, shop_name, pay_type, notify_url, return_url)
         params["sign"] = self._sign(params)
         params["sign_type"] = self.cfg.sign_type
+        if self.cfg.api_token:
+            # 令牌只用于中转鉴权，不参与签名
+            params["token"] = self.cfg.api_token
         url = self._build_url(self.cfg.create_url(), params)
         try:
             data = await self._get_json(url, self.cfg.create_timeout)
@@ -189,7 +243,60 @@ class YiPayClient:
         else:
             params["sign"] = self._sign(params)
             params["sign_type"] = self.cfg.sign_type
+        if self.cfg.api_token:
+            # 令牌只用于中转鉴权，不参与签名
+            params["token"] = self.cfg.api_token
         return params
+
+    # ------------------------------------------------------------------
+    # 正向转发：由本机中转服务调用，密钥不离开本机
+    # ------------------------------------------------------------------
+    def sign_forwarded(self, params: Mapping[str, Any]) -> dict:
+        """给中转过来的业务参数补上 pid 与签名（不带密钥）。"""
+        clean = {
+            str(k): v
+            for k, v in params.items()
+            if str(k) not in ("sign", "sign_type", "key") and v is not None and str(v) != ""
+        }
+        clean["pid"] = self.cfg.pid
+        clean["sign"] = self._sign(clean)
+        clean["sign_type"] = self.cfg.sign_type
+        return clean
+
+    async def forward_create(self, params: Mapping[str, Any]) -> dict:
+        """中转收到创建收款请求后：签名并 POST 到网关。"""
+        if not self.cfg.configured:
+            return {"code": -1, "msg": "未配置易支付网关（gateway/pid/key）"}
+        data = self.sign_forwarded(params)
+        try:
+            return await self._post_json(self.cfg.create_url(), data, self.cfg.create_timeout)
+        except PaymentError as exc:
+            return {"code": -1, "msg": str(exc)}
+
+    async def forward_query(self, params: Mapping[str, Any]) -> dict:
+        """中转收到查单请求后：按配置的鉴权方式签名并查询。"""
+        if not self.cfg.configured:
+            return {"code": -1, "msg": "未配置易支付网关"}
+        data = dict(params)
+        data.pop("sign", None)
+        data.pop("sign_type", None)
+        data["pid"] = self.cfg.pid
+        if self.cfg.query_act:
+            data["act"] = self.cfg.query_act
+        if self.cfg.query_auth == "key":
+            data["key"] = self.cfg.key
+            try:
+                url = self._build_url(self.cfg.query_url(), data)
+                return await self._get_json(url, self.cfg.query_timeout)
+            except PaymentError as exc:
+                return {"code": -1, "msg": str(exc)}
+        data["sign"] = self._sign(data)
+        data["sign_type"] = self.cfg.sign_type
+        try:
+            url = self._build_url(self.cfg.query_url(), data)
+            return await self._get_json(url, self.cfg.query_timeout)
+        except PaymentError as exc:
+            return {"code": -1, "msg": str(exc)}
 
     async def query_payment(self, order: Order) -> PaymentStatusResult:
         if not self.cfg.configured:

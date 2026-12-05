@@ -250,6 +250,8 @@ class PaymentConfig:
     paid_trade_status: tuple[str, ...] = ("TRADE_SUCCESS", "PAID", "SUCCESS")
     create_timeout: float = 15.0
     query_timeout: float = 10.0
+    api_token: str = ""
+    """请求转发中继时附带的令牌（``?token=``）；不走中继时留空。"""
 
     @property
     def configured(self) -> bool:
@@ -330,6 +332,12 @@ class RelayConfig:
     public_base_url: str = ""
     cloudflared_path: str = "cloudflared"
     auto_notify_url: bool = True
+    api_enabled: bool = False
+    """开放正向代理：插件调本机中转，中转再转发到易支付（应对网关 API 来源白名单）。"""
+    api_token: str = ""
+    """正向代理鉴权令牌；为空表示不开放（仅本机回调可用）。"""
+    api_use_public: bool = False
+    """正向代理给插件的地址是否用公网地址（默认用 127.0.0.1，更快更稳）。"""
 
     @property
     def notify_path(self) -> str:
@@ -346,6 +354,14 @@ class RelayConfig:
     @property
     def health_path(self) -> str:
         return "/healthz"
+
+    @property
+    def api_create_path(self) -> str:
+        return "/api/pay/create"
+
+    @property
+    def api_query_path(self) -> str:
+        return "/api/pay/query"
 
     def base_url(self, fallback: str = "") -> str:
         return (self.public_base_url or fallback or "").rstrip("/")
@@ -475,6 +491,7 @@ class AppConfig:
                 or ("TRADE_SUCCESS", "PAID", "SUCCESS"),
                 create_timeout=_float(payment.get("create_timeout"), 15.0),
                 query_timeout=_float(payment.get("query_timeout"), 10.0),
+                api_token=_str(payment.get("api_token"), ""),
             ),
             smtp=SmtpConfig(
                 server=_str(smtp.get("server"), ""),
@@ -509,6 +526,9 @@ class AppConfig:
                 public_base_url=_str(relay.get("public_base_url"), ""),
                 cloudflared_path=_str(relay.get("cloudflared_path"), "cloudflared"),
                 auto_notify_url=_bool(relay.get("auto_notify_url"), True),
+                api_enabled=_bool(relay.get("api_enabled"), False),
+                api_token=_str(relay.get("api_token"), ""),
+                api_use_public=_bool(relay.get("api_use_public"), False),
             ),
         )
         cfg.validate()

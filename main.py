@@ -124,6 +124,8 @@ class SamShoppingPlugin(Star):
             verify_sign=self.payment.verify_sign,
             get_order=self.service.get_order,
             handle_paid=self._handle_paid,
+            forward_create=self.payment.forward_create,
+            forward_query=self.payment.forward_query,
             log=lambda msg: logger.info("山姆代购中转：%s", msg),
         )
 
@@ -142,6 +144,28 @@ class SamShoppingPlugin(Star):
             await self.relay.start()
         except Exception as exc:  # noqa: BLE001
             logger.error("山姆代购：支付回调中转启动失败：%s", exc)
+            return
+        self._apply_forward_proxy()
+
+    def _forward_base(self) -> str:
+        """插件调用正向代理用的地址：默认本机，更快更稳。"""
+        if self.config.relay.api_use_public:
+            return self.relay.base_url
+        return f"http://127.0.0.1:{self.config.relay.port}"
+
+    def _apply_forward_proxy(self) -> None:
+        """让插件把下单/查单打到本机中转，由中转签名后转发给网关。"""
+        if not (self.config.relay.enabled and self.config.relay.api_enabled):
+            return
+        base = self._forward_base()
+        if not base:
+            logger.warning("山姆代购：中转已启用但未取得地址，正向代理未生效")
+            return
+        self.payment.set_url_overrides(
+            create_url=f"{base}{self.config.relay.api_create_path}",
+            query_url=f"{base}{self.config.relay.api_query_path}",
+        )
+        logger.info("山姆代购：下单/查单已改走本机中转（%s）", base)
 
     def terminate(self) -> None:
         if self._poll_task is not None:

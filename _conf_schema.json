@@ -13,13 +13,19 @@
         "description": "唤醒词别名（留空则只用唤醒词）",
         "type": "list",
         "default": [],
-        "items": { "type": "string", "description": "别名" }
+        "items": {
+          "type": "string",
+          "description": "别名"
+        }
       },
       "admins": {
         "description": "管理员用户 ID 列表（用于添加商品）",
         "type": "list",
         "default": [],
-        "items": { "type": "string", "description": "用户 ID" }
+        "items": {
+          "type": "string",
+          "description": "用户 ID"
+        }
       },
       "fallback_platform_admin": {
         "description": "当用户 ID 不在管理员列表时，是否允许 AstrBot 平台管理员使用管理指令",
@@ -30,7 +36,10 @@
         "description": "默认配送方式",
         "type": "string",
         "default": "极速达",
-        "options": ["极速达", "全国配"]
+        "options": [
+          "极速达",
+          "全国配"
+        ]
       },
       "enable_express": {
         "description": "启用「极速达」配送方式",
@@ -57,7 +66,10 @@
         "description": "满减计算基数",
         "type": "string",
         "default": "商品总金额",
-        "options": ["商品总金额", "含运费金额"]
+        "options": [
+          "商品总金额",
+          "含运费金额"
+        ]
       },
       "default_weight_kg": {
         "description": "商品未填写重量时的默认重量（kg）",
@@ -68,24 +80,72 @@
         "description": "极速达规则",
         "type": "object",
         "items": {
-          "free_amount": { "description": "满额免基础运费门槛（元）", "type": "float", "default": 99.0 },
-          "base_fee": { "description": "未达门槛且未超重时的固定运费（元）", "type": "float", "default": 10.0 },
-          "free_weight": { "description": "免费重量（kg）", "type": "float", "default": 15.0 },
-          "overweight_rate": { "description": "续重费率（元/kg）", "type": "float", "default": 1.0 },
-          "per_100_discount": { "description": "每满 100 元减免金额（元）", "type": "float", "default": 10.0 },
-          "per_100_free_weight": { "description": "每满 100 元额外增加的免重（kg）", "type": "float", "default": 0.0 }
+          "free_amount": {
+            "description": "满额免基础运费门槛（元）",
+            "type": "float",
+            "default": 99.0
+          },
+          "base_fee": {
+            "description": "未达门槛且未超重时的固定运费（元）",
+            "type": "float",
+            "default": 10.0
+          },
+          "free_weight": {
+            "description": "免费重量（kg）",
+            "type": "float",
+            "default": 15.0
+          },
+          "overweight_rate": {
+            "description": "续重费率（元/kg）",
+            "type": "float",
+            "default": 1.0
+          },
+          "per_100_discount": {
+            "description": "每满 100 元减免金额（元）",
+            "type": "float",
+            "default": 10.0
+          },
+          "per_100_free_weight": {
+            "description": "每满 100 元额外增加的免重（kg）",
+            "type": "float",
+            "default": 0.0
+          }
         }
       },
       "national": {
         "description": "全国配规则",
         "type": "object",
         "items": {
-          "free_amount": { "description": "满额免基础运费门槛（元）", "type": "float", "default": 299.0 },
-          "base_fee": { "description": "未达门槛且未超重时的固定运费（元）", "type": "float", "default": 15.0 },
-          "free_weight": { "description": "免费重量（kg）", "type": "float", "default": 15.0 },
-          "overweight_rate": { "description": "续重费率（元/kg）", "type": "float", "default": 1.0 },
-          "per_100_discount": { "description": "每满 100 元减免金额（元）", "type": "float", "default": 10.0 },
-          "per_100_free_weight": { "description": "每满 100 元额外增加的免重（kg），即“每满 100 元减免 5kg 运费”", "type": "float", "default": 5.0 }
+          "free_amount": {
+            "description": "满额免基础运费门槛（元）",
+            "type": "float",
+            "default": 299.0
+          },
+          "base_fee": {
+            "description": "未达门槛且未超重时的固定运费（元）",
+            "type": "float",
+            "default": 15.0
+          },
+          "free_weight": {
+            "description": "免费重量（kg）",
+            "type": "float",
+            "default": 15.0
+          },
+          "overweight_rate": {
+            "description": "续重费率（元/kg）",
+            "type": "float",
+            "default": 1.0
+          },
+          "per_100_discount": {
+            "description": "每满 100 元减免金额（元）",
+            "type": "float",
+            "default": 10.0
+          },
+          "per_100_free_weight": {
+            "description": "每满 100 元额外增加的免重（kg），即“每满 100 元减免 5kg 运费”",
+            "type": "float",
+            "default": 5.0
+          }
         }
       }
     }
@@ -98,38 +158,107 @@
         "description": "计费方式：不收取 / 按次 / 按重量 / 按件数",
         "type": "string",
         "default": "不收取",
-        "options": ["不收取", "按次", "按重量", "按件数"]
+        "options": [
+          "不收取",
+          "按次",
+          "按重量",
+          "按件数"
+        ]
       },
-      "fee_per_order": { "description": "按次：每单固定代购费（元）", "type": "float", "default": 0.0 },
-      "fee_per_weight": { "description": "按重量：每 kg 代购费（元/kg）", "type": "float", "default": 0.0 },
-      "fee_per_item": { "description": "按件数：每件代购费（元/件）", "type": "float", "default": 0.0 },
-      "fee_min": { "description": "单笔订单代购费最低（元）", "type": "float", "default": 0.0 },
-      "fee_max": { "description": "单笔订单代购费封顶（元），0 表示不封顶", "type": "float", "default": 0.0 },
-      "fee_label": { "description": "账单上显示的费目名称", "type": "string", "default": "代购费" }
+      "fee_per_order": {
+        "description": "按次：每单固定代购费（元）",
+        "type": "float",
+        "default": 0.0
+      },
+      "fee_per_weight": {
+        "description": "按重量：每 kg 代购费（元/kg）",
+        "type": "float",
+        "default": 0.0
+      },
+      "fee_per_item": {
+        "description": "按件数：每件代购费（元/件）",
+        "type": "float",
+        "default": 0.0
+      },
+      "fee_min": {
+        "description": "单笔订单代购费最低（元）",
+        "type": "float",
+        "default": 0.0
+      },
+      "fee_max": {
+        "description": "单笔订单代购费封顶（元），0 表示不封顶",
+        "type": "float",
+        "default": 0.0
+      },
+      "fee_label": {
+        "description": "账单上显示的费目名称",
+        "type": "string",
+        "default": "代购费"
+      }
     }
   },
   "payment": {
     "description": "易支付网关",
     "type": "object",
     "items": {
-      "gateway": { "description": "易支付网关地址，例如 https://pay.example.com", "type": "string", "default": "" },
-      "pid": { "description": "商户 ID", "type": "string", "default": "" },
-      "key": { "description": "商户密钥（不会输出到聊天或日志）", "type": "string", "secret": true, "default": "" },
+      "gateway": {
+        "description": "易支付网关地址，例如 https://pay.example.com",
+        "type": "string",
+        "default": ""
+      },
+      "pid": {
+        "description": "商户 ID",
+        "type": "string",
+        "default": ""
+      },
+      "key": {
+        "description": "商户密钥（不会输出到聊天或日志）",
+        "type": "string",
+        "secret": true,
+        "default": ""
+      },
       "pay_type": {
         "description": "默认支付方式（auto=不限，下单时由买家在收银台自选）",
         "type": "string",
-        "options": ["不限（收银台，买家自选）", "支付宝 alipay", "微信支付 wxpay", "QQ钱包 qqpay"],
+        "options": [
+          "不限（收银台，买家自选）",
+          "支付宝 alipay",
+          "微信支付 wxpay",
+          "QQ钱包 qqpay"
+        ],
         "default": "不限（收银台，买家自选）"
       },
-      "sign_type": { "description": "签名方式（当前仅支持 MD5）", "type": "string", "default": "MD5", "options": ["MD5"] },
-      "create_path": { "description": "创建收款接口路径", "type": "string", "default": "/mapi.php" },
-      "query_path": { "description": "订单查询接口路径", "type": "string", "default": "/api.php" },
-      "query_act": { "description": "订单查询接口 act 参数", "type": "string", "default": "order" },
+      "sign_type": {
+        "description": "签名方式（当前仅支持 MD5）",
+        "type": "string",
+        "default": "MD5",
+        "options": [
+          "MD5"
+        ]
+      },
+      "create_path": {
+        "description": "创建收款接口路径",
+        "type": "string",
+        "default": "/mapi.php"
+      },
+      "query_path": {
+        "description": "订单查询接口路径",
+        "type": "string",
+        "default": "/api.php"
+      },
+      "query_act": {
+        "description": "订单查询接口 act 参数",
+        "type": "string",
+        "default": "order"
+      },
       "query_auth": {
         "description": "订单查询接口鉴权方式",
         "type": "string",
         "default": "key（多数易支付网关）",
-        "options": ["key（多数易支付网关）", "sign 签名"]
+        "options": [
+          "key（多数易支付网关）",
+          "sign 签名"
+        ]
       },
       "sign_urlencode": {
         "description": "计算签名时是否对参数做 URL 编码（多数网关不编码）",
@@ -149,52 +278,134 @@
       "paid_status_values": {
         "description": "查询结果中判定“已支付”的 status 取值",
         "type": "list",
-        "default": [2],
-        "items": { "type": "int", "description": "状态值" }
+        "default": [
+          2
+        ],
+        "items": {
+          "type": "int",
+          "description": "状态值"
+        }
       },
       "paid_trade_status": {
         "description": "查询结果中判定“已支付”的 trade_status 取值",
         "type": "list",
-        "default": ["TRADE_SUCCESS", "PAID", "SUCCESS"],
-        "items": { "type": "string", "description": "状态值" }
+        "default": [
+          "TRADE_SUCCESS",
+          "PAID",
+          "SUCCESS"
+        ],
+        "items": {
+          "type": "string",
+          "description": "状态值"
+        }
       },
-      "create_timeout": { "description": "创建收款请求超时（秒）", "type": "float", "default": 15.0 },
-      "query_timeout": { "description": "查询支付状态超时（秒）", "type": "float", "default": 10.0 }
+      "create_timeout": {
+        "description": "创建收款请求超时（秒）",
+        "type": "float",
+        "default": 15.0
+      },
+      "query_timeout": {
+        "description": "查询支付状态超时（秒）",
+        "type": "float",
+        "default": 10.0
+      },
+      "api_token": {
+        "description": "请求转发中继时附带的令牌（gateway 指向外部中转时才需要）",
+        "type": "string",
+        "default": ""
+      }
     }
   },
   "smtp": {
     "description": "管理员通知邮件（SMTP）",
     "type": "object",
     "items": {
-      "server": { "description": "SMTP 服务器", "type": "string", "default": "" },
-      "port": { "description": "SMTP 端口", "type": "int", "default": 465 },
-      "username": { "description": "SMTP 账号", "type": "string", "default": "" },
-      "password": { "description": "SMTP 授权码/密码（不会输出到聊天或日志）", "type": "string", "secret": true, "default": "" },
-      "sender": { "description": "发件人邮箱", "type": "string", "default": "" },
-      "use_tls": { "description": "使用 SSL/TLS（465 端口建议开启）", "type": "bool", "default": true },
-      "admin_email": { "description": "管理员通知邮箱", "type": "string", "default": "" }
+      "server": {
+        "description": "SMTP 服务器",
+        "type": "string",
+        "default": ""
+      },
+      "port": {
+        "description": "SMTP 端口",
+        "type": "int",
+        "default": 465
+      },
+      "username": {
+        "description": "SMTP 账号",
+        "type": "string",
+        "default": ""
+      },
+      "password": {
+        "description": "SMTP 授权码/密码（不会输出到聊天或日志）",
+        "type": "string",
+        "secret": true,
+        "default": ""
+      },
+      "sender": {
+        "description": "发件人邮箱",
+        "type": "string",
+        "default": ""
+      },
+      "use_tls": {
+        "description": "使用 SSL/TLS（465 端口建议开启）",
+        "type": "bool",
+        "default": true
+      },
+      "admin_email": {
+        "description": "管理员通知邮箱",
+        "type": "string",
+        "default": ""
+      }
     }
   },
   "poll": {
     "description": "支付状态轮询",
     "type": "object",
     "items": {
-      "interval": { "description": "轮询间隔（秒）", "type": "float", "default": 5.0 },
-      "timeout": { "description": "订单支付超时时间（秒），超时后自动关闭", "type": "float", "default": 600.0 },
-      "max_consecutive_failures": { "description": "连续查询失败达到该次数后记录错误日志（不关闭订单）", "type": "int", "default": 20 }
+      "interval": {
+        "description": "轮询间隔（秒）",
+        "type": "float",
+        "default": 5.0
+      },
+      "timeout": {
+        "description": "订单支付超时时间（秒），超时后自动关闭",
+        "type": "float",
+        "default": 600.0
+      },
+      "max_consecutive_failures": {
+        "description": "连续查询失败达到该次数后记录错误日志（不关闭订单）",
+        "type": "int",
+        "default": 20
+      }
     }
   },
   "relay": {
     "description": "支付回调中转（异步通知 + 买家回跳页面）",
     "type": "object",
     "items": {
-      "enabled": { "description": "启用回调中转服务（关闭时只靠轮询）", "type": "bool", "default": false },
-      "port": { "description": "回调服务监听端口（只绑本机地址）", "type": "int", "default": 8080 },
-      "bind": { "description": "监听地址，默认只允许本机访问", "type": "string", "default": "127.0.0.1" },
+      "enabled": {
+        "description": "启用回调中转服务（关闭时只靠轮询）",
+        "type": "bool",
+        "default": false
+      },
+      "port": {
+        "description": "回调服务监听端口（只绑本机地址）",
+        "type": "int",
+        "default": 8080
+      },
+      "bind": {
+        "description": "监听地址，默认只允许本机访问",
+        "type": "string",
+        "default": "127.0.0.1"
+      },
       "tunnel": {
         "description": "公网暴露方式：无=不暴露；cloudflare=cloudflared 快速隧道；custom=手填公网地址",
         "type": "string",
-        "options": ["无", "cloudflared 快速隧道", "自定义公网地址"],
+        "options": [
+          "无",
+          "cloudflared 快速隧道",
+          "自定义公网地址"
+        ],
         "default": "无"
       },
       "public_base_url": {
@@ -202,11 +413,30 @@
         "type": "string",
         "default": ""
       },
-      "cloudflared_path": { "description": "cloudflared 可执行文件路径", "type": "string", "default": "cloudflared" },
+      "cloudflared_path": {
+        "description": "cloudflared 可执行文件路径",
+        "type": "string",
+        "default": "cloudflared"
+      },
       "auto_notify_url": {
         "description": "运行期自动把 notify_url/return_url 指向公网地址（不写回配置文件）",
         "type": "bool",
         "default": true
+      },
+      "api_enabled": {
+        "description": "开放正向代理：插件从本机调中转，中转再转发到易支付（应对网关 API 来源白名单）",
+        "type": "bool",
+        "default": false
+      },
+      "api_token": {
+        "description": "正向代理鉴权令牌（api_enabled 开启时必填，避免公网误调用）",
+        "type": "string",
+        "default": ""
+      },
+      "api_use_public": {
+        "description": "给插件的正向代理地址用公网地址（默认关闭，用 127.0.0.1 更快更稳）",
+        "type": "bool",
+        "default": false
       }
     }
   },
@@ -214,18 +444,42 @@
     "description": "订单设置",
     "type": "object",
     "items": {
-      "id_prefix": { "description": "订单号前缀", "type": "string", "default": "SAM" },
-      "expire_minutes": { "description": "二次确认的有效期（分钟）", "type": "int", "default": 30 },
-      "max_email_attempts": { "description": "支付成功后邮件通知的最大尝试次数", "type": "int", "default": 3 }
+      "id_prefix": {
+        "description": "订单号前缀",
+        "type": "string",
+        "default": "SAM"
+      },
+      "expire_minutes": {
+        "description": "二次确认的有效期（分钟）",
+        "type": "int",
+        "default": 30
+      },
+      "max_email_attempts": {
+        "description": "支付成功后邮件通知的最大尝试次数",
+        "type": "int",
+        "default": 3
+      }
     }
   },
   "storage": {
     "description": "数据存储路径（留空则使用插件数据目录）",
     "type": "object",
     "items": {
-      "products_path": { "description": "商品数据文件路径", "type": "string", "default": "" },
-      "orders_path": { "description": "订单数据文件路径", "type": "string", "default": "" },
-      "carts_path": { "description": "购物车数据文件路径", "type": "string", "default": "" }
+      "products_path": {
+        "description": "商品数据文件路径",
+        "type": "string",
+        "default": ""
+      },
+      "orders_path": {
+        "description": "订单数据文件路径",
+        "type": "string",
+        "default": ""
+      },
+      "carts_path": {
+        "description": "购物车数据文件路径",
+        "type": "string",
+        "default": ""
+      }
     }
   }
 }
